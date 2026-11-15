@@ -9,10 +9,13 @@ jobs:
   pytest:
     runs-on: ubuntu-latest
 
+    # settings.py が起動時に必須としている2つだけを渡す。
+    # DEBUG は未設定（=False）のままにして、本番と同じ分岐でテストする。
     env:
-      # settings.py は SECRET_KEY が未設定だと起動時に例外を投げる。
-      # テストは署名の検証内容に依存しないため、CI 専用の使い捨て値でよい。
+      # 未設定だと ValueError を投げる。テストは署名の中身に依存しないため使い捨て値でよい。
       SECRET_KEY: ci-only-not-a-real-secret
+      # DEBUG=False のとき必須。テストは CORS を検証しないのでダミーで足りる。
+      CORS_ALLOWED_ORIGINS: https://example.com
 
     steps:
       - uses: actions/checkout@v4
