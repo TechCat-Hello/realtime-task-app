@@ -1,5 +1,7 @@
 # TaskSync（リアルタイムタスク管理アプリ）
 
+[![tests](https://github.com/TechCat-Hello/realtime-task-app/actions/workflows/test.yml/badge.svg)](https://github.com/TechCat-Hello/realtime-task-app/actions/workflows/test.yml)
+
 このアプリは、チーム向けのリアルタイム同期型タスク管理アプリです。   
 複数ユーザーが同時にタスクボードを操作でき、変更が即座に全員の画面に反映されると同時に  
 Slackによる通知機能も実装しています。
