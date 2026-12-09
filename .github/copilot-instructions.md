@@ -7,9 +7,9 @@ This is a **real-time collaborative task management app** with a Django backend 
 ### Tech Stack
 - **Backend**: Django 5.x + Django REST Framework + Django Channels (WebSockets)
 - **Frontend**: React 19 + Material-UI + @hello-pangea/dnd (drag-and-drop)
-- **Database**: PostgreSQL (production on Supabase), SQLite (tests)
+- **Database**: PostgreSQL (production on AWS RDS), in-memory SQLite (tests)
 - **Auth**: JWT via django-rest-framework-simplejwt
-- **Deploy**: Render (frontend static site + backend with Daphne ASGI server)
+- **Deploy**: AWS — CloudFront fronts both S3 (static frontend) and an ALB → EC2/Docker running Daphne (`/api/*` and `/ws/*`)
 
 ### Key Components
 - **WebSocket**: All users connect to a single `tasks_all` group ([consumers.py](backend/tasks/consumers.py)) - changes broadcast instantly
@@ -35,10 +35,14 @@ if "title" in validated:
 Frontend mirrors this in [TaskList.js](frontend/src/TaskList.js) - check `isOwner` before enabling edit/delete buttons.
 
 ### 2. WebSocket Communication Flow
-1. Frontend connects with JWT token in query params: `wss://.../?token=${accessToken}`
-2. Backend validates JWT via [middleware.py](backend/tasks/middleware.py#L21-L30) - rejects anonymous users
-3. All authenticated users join `tasks_all` group in [consumers.py](backend/tasks/consumers.py#L17)
-4. Three message types:
+
+**Never put the token in the URL.** Query strings end up in access logs and browser history, so the handshake carries no credentials and authentication happens in the first message instead.
+
+1. Frontend opens `wss://task-sync.com/ws/tasks/` with no credentials, then sends `{"type": "auth", "token": ...}` as its first message ([TaskList.js](frontend/src/TaskList.js))
+2. [middleware.py](backend/tasks/middleware.py) only sets `scope['user']` to `AnonymousUser` on connect — the real check happens in [consumers.py](backend/tasks/consumers.py) when that first message arrives, and the socket is closed after a 5-second timeout if it never does
+3. `AllowedHostsOriginValidator` in [asgi.py](backend/core/asgi.py) rejects cross-origin handshakes
+4. Authenticated users join the `tasks_all` group
+5. Three message types:
    - `task_update` - single task created/edited
    - `task_delete` - task removed
    - `task_bulk_update` - batch reorder (sent from `reorder` endpoint)
@@ -59,6 +63,8 @@ The `/tasks/reorder/` endpoint ([views.py](backend/tasks/views.py#L74-L170)) han
 - Use `@pytest.fixture` `auth_client` for authenticated requests
 - Run: `cd backend && pytest` (no Docker needed)
 - Settings: [test_settings.py](backend/core/test_settings.py) for isolated test config
+- CI runs the same suite on every push ([.github/workflows/test.yml](.github/workflows/test.yml)); it only needs `SECRET_KEY` and `CORS_ALLOWED_ORIGINS`, both throwaway values
+- Rate-limit counters live in the default cache, so `conftest.py` clears it between tests — otherwise a test starts part-way through another's allowance
 
 ## Development Workflows
 
@@ -89,14 +95,16 @@ python manage.py create_demo_users
 ```
 Creates `admin` (staff) and `user1` (regular) - see [create_demo_users.py](backend/tasks/management/commands/create_demo_users.py).
 
-## Deployment (Render)
+## Deployment (AWS)
 
-Configured in [render.yaml](render.yaml):
-- **Backend**: Runs `daphne -b 0.0.0.0 -p $PORT core.asgi:application` (WebSocket support)
-- **Frontend**: Static build (`npm run build`)
-- Set `DATABASE_URL`, `ALLOWED_HOSTS`, `CORS_ALLOWED_ORIGINS`, `SLACK_WEBHOOK_URL` in Render dashboard
+CloudFront is the single entry point. Its default behaviour serves the static build from S3; `/api/*` and `/ws/*` go to an ALB in front of a single EC2 instance running the backend with `docker-compose`.
 
-**IMPORTANT**: Production uses `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` env vars split by comma - update both when deploying.
+- **Frontend**: `npm run build` → `aws s3 sync build/ s3://<bucket> --delete` → CloudFront invalidation. **The backend's `git pull` does not update it** — the frontend is a separate deploy.
+- **Backend**: `git pull` on the instance, then `docker-compose down && docker-compose up -d`. The instance runs Compose **v1**, so it is `docker-compose`, not `docker compose`; `down` first avoids a `KeyError: 'ContainerConfig'` from v1 against newer Docker.
+- Migrations run automatically from the `command:` in [docker-compose.yml](docker-compose.yml) at container start.
+- `render.yaml` is kept only as a record of the pre-AWS setup. It is not used.
+
+**IMPORTANT**: `ALLOWED_HOSTS` and `CORS_ALLOWED_ORIGINS` are comma-separated env vars. `ALLOWED_HOSTS` must include the instance's **private** IP, because ALB health checks send it as the `Host` header — without it the target stays permanently unhealthy. Do not put the public IP there; it changes on every stop/start.
 
 ## Common Tasks
 
