@@ -42,9 +42,13 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      # 本番バンドルをビルドしているローカル環境と同じ系列に揃える。
+      # Node 22 に同梱される npm 10 は、react-scripts 配下の tailwindcss が
+      # 必要とする yaml の入れ子エントリが lockfile に無いことを理由に
+      # `npm ci` を拒否する。npm 11 はこれを解決できる。
       - uses: actions/setup-node@v4
         with:
-          node-version: "22"
+          node-version: "24"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
