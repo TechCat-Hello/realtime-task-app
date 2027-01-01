@@ -144,6 +144,8 @@ To Do、In Progress、Doneの3つのステータスでタスクを管理でき�
 
 ```
 .
+├── .github/workflows/
+│   └── test.yml           # CI (pytest / jest)
 ├── backend/
 │   ├── core/              # Django settings and configuration
 │   │   ├── settings.py    # Django configuration (production)
@@ -164,7 +166,6 @@ To Do、In Progress、Doneの3つのステータスでタスクを管理でき�
 │   │   ├── slack_notifier.py # Slack integration
 │   │   ├── admin.py       # Django admin
 │   │   ├── apps.py        # App configuration
-│   │   ├── tests.py       # Unit tests
 │   │   ├── management/    # Custom management commands
 │   │   │   └── commands/
 │   │   │       └── create_demo_users.py # Demo user creation
@@ -177,14 +178,16 @@ To Do、In Progress、Doneの3つのステータスでタスクを管理でき�
 │   ├── pytest.ini         # pytest settings
 │   ├── manage.py          # Django management
 │   ├── Dockerfile         # Docker configuration
-│   ├── requirements.txt   # Python dependencies
-│   └── .env.example       # Environment variables template
+│   └── requirements.txt   # Python dependencies
 ├── frontend/
 │   ├── src/
 │   │   ├── App.js         # Main React component
+│   │   ├── App.test.js    # Login state tests
 │   │   ├── Login.js       # Authentication forms
+│   │   ├── ResetPassword.js # Password reset form
 │   │   ├── TaskList.js    # Task board component
 │   │   ├── api.js         # Axios instance with JWT interceptors
+│   │   ├── api.test.js    # Token refresh tests
 │   │   └── index.js       # Entry point
 │   ├── public/            # Static files
 │   ├── package.json       # Node.js dependencies
