@@ -31,11 +31,13 @@ class TaskViewSet(viewsets.ModelViewSet):
         request_user = self.request.user
         is_owner = task.user == request_user
 
+        # 管理者による並び替えは reorder で扱うため、ここでは作成者だけを許可する
+        if not is_owner:
+            raise PermissionDenied("このタスクを変更できるのは作成者だけです。")
+
         validated = serializer.validated_data
 
         if "title" in validated:
-            if not is_owner:
-                raise PermissionDenied("タスク名を変更できるのは作成者だけです。")
             old_title = task.title
             new_title = validated["title"]
             notify_task_title_updated(old_title, new_title, request_user.username)

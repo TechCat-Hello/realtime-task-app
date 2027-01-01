@@ -46,3 +46,22 @@ def test_reorder(api_client, create_user):
     # reorder task 0 to position 3
     r2 = client.post("/api/tasks/reorder/", data={"task_id": ids[0], "status": "todo", "order": 3})
     assert r2.status_code == 200
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize("is_staff", [False, True])
+@pytest.mark.parametrize("change", [{"status": "done"}, {"description": "changed"}])
+def test_only_the_owner_can_update_a_task(api_client, create_user, is_staff, change):
+    owner = create_user(username="owner", email="owner@example.com")
+    other = create_user(username="other", email="other@example.com", is_staff=is_staff)
+    task = Task.objects.create(title="t", status="todo", order=0, user=owner)
+    url = f"/api/tasks/{task.id}/"
+
+    api_client.force_authenticate(user=other)
+    assert api_client.patch(url, change, format="json").status_code == 403
+    task.refresh_from_db()
+    assert task.status == "todo"
+    assert not task.description
+
+    api_client.force_authenticate(user=owner)
+    assert api_client.patch(url, change, format="json").status_code == 200
