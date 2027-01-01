@@ -6,42 +6,44 @@ const api = axios.create({
 
 const REFRESH_PATH = "token/refresh/";
 
+// アクセストークンは保存せず、メモリ上だけに持つ。再読み込みで消えるが、
+// HttpOnly Cookie のリフレッシュトークンを使って取り直す。
+let accessToken = null;
+
+export const getAccessToken = () => accessToken;
+export const setAccessToken = (token) => {
+  accessToken = token;
+};
+
+// 以前のバージョンが localStorage に保存したトークンを消す
+localStorage.removeItem("accessToken");
+localStorage.removeItem("refreshToken");
+
 // 毎リクエストで JWT を付与
 api.interceptors.request.use((config) => {
-  const token = localStorage.getItem("accessToken");
-  if (token) {
-    config.headers.Authorization = `Bearer ${token}`;
+  if (accessToken) {
+    config.headers.Authorization = `Bearer ${accessToken}`;
   }
   return config;
 });
-
-function clearSession() {
-  localStorage.removeItem("accessToken");
-  localStorage.removeItem("refreshToken");
-}
 
 // 進行中の更新を1つだけ保持する。
 // 複数のリクエストが同時に 401 になっても、更新は1回で済ませ、
 // 2本目以降は進行中の更新の結果を待つ。
 let refreshing = null;
 
-function refreshAccessToken() {
+export function refreshAccessToken() {
   if (refreshing) {
     return refreshing;
-  }
-
-  const refresh = localStorage.getItem("refreshToken");
-  if (!refresh) {
-    return Promise.reject(new Error("リフレッシュトークンがありません"));
   }
 
   // api ではなく axios を直接使う。api を通すと、この呼び出し自体が
   // 下のレスポンス処理を通り、失敗したときに更新を繰り返すことになる。
   refreshing = axios
-    .post(`/api/${REFRESH_PATH}`, { refresh })
+    .post(`/api/${REFRESH_PATH}`) // トークンは Cookie としてブラウザが送る
     .then((res) => {
-      localStorage.setItem("accessToken", res.data.access);
-      return res.data.access;
+      accessToken = res.data.access;
+      return accessToken;
     })
     .finally(() => {
       refreshing = null;
@@ -58,6 +60,8 @@ api.interceptors.response.use(
     const shouldRetry =
       error.response?.status === 401 &&
       original &&
+      // トークンを付けていない 401（パスワード間違いなど）は更新の対象外。
+      original.headers?.Authorization &&
       // 1リクエストにつき再試行は1回だけ。繰り返しを防ぐ。
       !original._retried &&
       // 更新要求そのものが 401 を返した場合は、再度更新しても意味がない。
@@ -74,12 +78,21 @@ api.interceptors.response.use(
       original.headers.Authorization = `Bearer ${access}`;
       return api(original);
     } catch {
-      // 更新できない場合は、保存しているトークンを破棄する。
+      // 更新できない場合は、保持しているトークンを破棄する。
       // 画面側はリクエストの失敗を受けてログアウトに進む。
-      clearSession();
+      accessToken = null;
       return Promise.reject(error);
     }
   }
 );
+
+// username は「ログイン中」の目印も兼ねる。先に消しておくことで、通信に失敗して
+// Cookie が残った場合でも、再読み込みでログイン状態に戻らない。
+export function logout() {
+  accessToken = null;
+  localStorage.removeItem("username");
+  localStorage.removeItem("is_staff");
+  return axios.post("/api/token/logout/").catch(() => {});
+}
 
 export default api;

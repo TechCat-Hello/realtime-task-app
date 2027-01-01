@@ -1,18 +1,23 @@
+from urllib.parse import urlsplit
+
 from django.conf import settings
 from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.core.mail import send_mail
 from django.http import HttpResponse
+from django.http.request import validate_host
 from django.utils.encoding import force_bytes, force_str
 from django.utils.http import urlsafe_base64_decode, urlsafe_base64_encode
 from django.contrib.auth.tokens import default_token_generator
-from rest_framework.decorators import api_view, permission_classes, throttle_classes
-from rest_framework.permissions import IsAuthenticated, AllowAny
+from rest_framework.decorators import api_view, authentication_classes, permission_classes, throttle_classes
+from rest_framework.permissions import IsAuthenticated, AllowAny, BasePermission
 from rest_framework.response import Response
 from rest_framework.throttling import SimpleRateThrottle
 from rest_framework import status
 from django.contrib.auth.models import User
-from rest_framework_simplejwt.views import TokenObtainPairView
+from rest_framework_simplejwt.exceptions import InvalidToken, TokenError
+from rest_framework_simplejwt.settings import api_settings as jwt_settings
+from rest_framework_simplejwt.views import TokenObtainPairView, TokenRefreshView
 from django.views.decorators.csrf import csrf_exempt
 from django.utils.decorators import method_decorator
 
@@ -53,9 +58,78 @@ class PasswordResetRateThrottle(ClientIPRateThrottle):
     scope = "password_reset"
 
 
+class SameOriginOnly(BasePermission):
+    """Reject browser requests sent from other sites (CSRF protection).
+
+    SameSite=Strict stops other sites from sending the refresh cookie, but not
+    from submitting a login form that plants a cookie for their own account.
+    Browsers always attach Origin to POST, so checking it covers that as well.
+    """
+
+    def has_permission(self, request, view):
+        origin = request.headers.get("Origin")
+        if origin is None:
+            return True  # Not a cross-site browser request (e.g. curl, tests)
+        allowed = settings.ALLOWED_HOSTS
+        if settings.DEBUG and not allowed:
+            allowed = ["localhost", "127.0.0.1"]
+        host = urlsplit(origin).hostname
+        return bool(host) and validate_host(host, allowed)
+
+
 @method_decorator(csrf_exempt, name='dispatch')
 class CustomTokenObtainPairView(TokenObtainPairView):
+    """Log in. The access token goes in the body, the refresh token in a cookie."""
+
+    permission_classes = [SameOriginOnly]
     throttle_classes = [LoginRateThrottle]
+
+    def post(self, request, *args, **kwargs):
+        response = super().post(request, *args, **kwargs)
+        response.set_cookie(
+            settings.REFRESH_COOKIE_NAME,
+            response.data.pop("refresh"),
+            max_age=int(jwt_settings.REFRESH_TOKEN_LIFETIME.total_seconds()),
+            path=settings.REFRESH_COOKIE_PATH,
+            httponly=True,
+            secure=settings.REFRESH_COOKIE_SECURE,
+            samesite="Strict",
+        )
+        return response
+
+
+class CookieTokenRefreshView(TokenRefreshView):
+    """Issue a new access token from the refresh token held in the cookie."""
+
+    permission_classes = [SameOriginOnly]
+
+    def post(self, request, *args, **kwargs):
+        refresh = request.COOKIES.get(settings.REFRESH_COOKIE_NAME)
+        if not refresh:
+            raise InvalidToken("No refresh token cookie")
+
+        serializer = self.get_serializer(data={"refresh": refresh})
+        try:
+            serializer.is_valid(raise_exception=True)
+        except TokenError as exc:
+            raise InvalidToken(exc.args[0]) from exc
+        return Response({"access": serializer.validated_data["access"]})
+
+
+# No authentication: logging out must work even after the access token expires.
+@api_view(["POST"])
+@authentication_classes([])
+@permission_classes([SameOriginOnly])
+def logout(request):
+    """Delete the refresh cookie, which JavaScript cannot do itself."""
+    response = Response(status=status.HTTP_204_NO_CONTENT)
+    response.delete_cookie(
+        settings.REFRESH_COOKIE_NAME,
+        path=settings.REFRESH_COOKIE_PATH,
+        samesite="Strict",
+    )
+    return response
+
 
 def home(request):
     return HttpResponse("Task Management API - Backend is running")

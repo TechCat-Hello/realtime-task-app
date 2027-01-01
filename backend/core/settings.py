@@ -97,7 +97,15 @@ REST_FRAMEWORK = {
 
 SIMPLE_JWT = {
     "ACCESS_TOKEN_LIFETIME": timedelta(minutes=60),
+    "REFRESH_TOKEN_LIFETIME": timedelta(days=1),
 }
+
+# リフレッシュトークンは JavaScript から読めない HttpOnly Cookie で渡す。
+# 送信先は、ログイン・更新・ログアウトの3つのAPIに限定する。
+REFRESH_COOKIE_NAME = "refresh_token"
+REFRESH_COOKIE_PATH = "/api/token/"
+# 開発環境は http のため、Secure を付けるのは本番のみ。
+REFRESH_COOKIE_SECURE = not DEBUG
 
 # パスワード再設定リンクの有効期限。Django のデフォルトは3日と長いため1時間に短縮する。
 PASSWORD_RESET_TIMEOUT = 60 * 60

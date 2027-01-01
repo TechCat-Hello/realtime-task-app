@@ -1,6 +1,6 @@
 import axios from "axios";
 import MockAdapter from "axios-mock-adapter";
-import api from "./api";
+import api, { getAccessToken, logout, setAccessToken } from "./api";
 
 // api インスタンス宛の通信と、更新要求に使う axios 本体の通信を、それぞれ差し替える
 let apiMock;
@@ -10,8 +10,7 @@ beforeEach(() => {
   apiMock = new MockAdapter(api);
   axiosMock = new MockAdapter(axios);
   localStorage.clear();
-  localStorage.setItem("accessToken", "expired-access");
-  localStorage.setItem("refreshToken", "valid-refresh");
+  setAccessToken("expired-access");
 });
 
 afterEach(() => {
@@ -31,7 +30,9 @@ test("401 を受けたらトークンを更新し、元のリクエストを再�
   const res = await api.get("tasks/");
 
   expect(res.status).toBe(200);
-  expect(localStorage.getItem("accessToken")).toBe("new-access");
+  expect(getAccessToken()).toBe("new-access");
+  // JavaScript から読める場所にトークンを残さない
+  expect(localStorage).toHaveLength(0);
   // 再送時は新しいトークンが使われている
   expect(apiMock.history.get[1].headers.Authorization).toBe("Bearer new-access");
 });
@@ -53,18 +54,26 @@ test("更新に失敗したらトークンを破棄し、呼び出し元にエ�
 
   await expect(api.get("tasks/")).rejects.toThrow();
 
-  expect(localStorage.getItem("accessToken")).toBeNull();
-  expect(localStorage.getItem("refreshToken")).toBeNull();
+  expect(getAccessToken()).toBeNull();
 });
 
-test("リフレッシュトークンを保持していない場合は更新を試みない", async () => {
-  localStorage.removeItem("refreshToken");
-  apiMock.onGet("tasks/").reply(401);
+test("ログインの失敗（トークンなしの 401）では更新を試みない", async () => {
+  setAccessToken(null);
+  apiMock.onPost("token/").reply(401);
 
-  await expect(api.get("tasks/")).rejects.toThrow();
+  await expect(api.post("token/", {})).rejects.toThrow();
 
   expect(axiosMock.history.post).toHaveLength(0);
-  expect(localStorage.getItem("accessToken")).toBeNull();
+});
+
+test("ログアウトの通信に失敗しても、ログイン中の目印は残らない", async () => {
+  localStorage.setItem("username", "demo");
+  axiosMock.onPost("/api/token/logout/").networkError();
+
+  await logout();
+
+  expect(getAccessToken()).toBeNull();
+  expect(localStorage.getItem("username")).toBeNull();
 });
 
 test("401 以外のエラーでは更新を試みない", async () => {
@@ -74,5 +83,5 @@ test("401 以外のエラーでは更新を試みない", async () => {
 
   expect(axiosMock.history.post).toHaveLength(0);
   // 通信障害やサーバー側の問題で、保持しているトークンを捨てない
-  expect(localStorage.getItem("accessToken")).toBe("expired-access");
+  expect(getAccessToken()).toBe("expired-access");
 });

@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import api from "./api";
+import api, { getAccessToken } from "./api";
 
 import {
   TextField,
@@ -49,8 +49,6 @@ function TaskList({ onLogout }) {
       .then((res) => setTasks(res.data))
       .catch(() => {
         onLogout();
-        localStorage.removeItem("accessToken");
-        localStorage.removeItem("refreshToken");
       });
   }, [onLogout]);
 
@@ -60,10 +58,9 @@ function TaskList({ onLogout }) {
 
     ws.onopen = () => {
       // 🔐 接続後に認証トークンを送信（URLにトークンを含めない）
-      const token = localStorage.getItem("accessToken");
       ws.send(JSON.stringify({ 
         type: "auth", 
-        token: token 
+        token: getAccessToken() 
       }));
     };
 

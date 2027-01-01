@@ -123,13 +123,13 @@ CloudFront is the single entry point. Its default behaviour serves the static bu
 ### Debugging WebSocket Issues
 1. Check browser console for WebSocket errors
 2. Backend logs show connection attempts ([consumers.py](backend/tasks/consumers.py#L8))
-3. Verify JWT token in localStorage: `localStorage.getItem('accessToken')`
+3. Verify `POST /api/token/refresh/` returns 200 (the access token is kept in memory only)
 4. Test auth middleware: [middleware.py](backend/tasks/middleware.py) logs token validation
 
 ## Integration Points
 
 - **Slack**: POST requests to `SLACK_WEBHOOK_URL` - disable by leaving env var empty
-- **Auth**: JWT access token (60min), refresh in localStorage
+- **Auth**: JWT access token (60min), in memory; refresh token (1 day) in an HttpOnly cookie
 - **CORS**: Backend allows origins in `CORS_ALLOWED_ORIGINS` (comma-separated)
 - **Static Files**: Whitenoise serves in production ([settings.py](backend/core/settings.py#L62))
 

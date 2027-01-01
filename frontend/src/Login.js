@@ -1,5 +1,5 @@
 import { useState } from "react";
-import api from "./api";
+import api, { setAccessToken } from "./api";
 
 import Avatar from "@mui/material/Avatar";
 import Button from "@mui/material/Button";
@@ -52,8 +52,7 @@ function Login({ onLogin }) {
     try {
       const res = await api.post("token/", { username, password });
 
-      localStorage.setItem("accessToken", res.data.access);
-      localStorage.setItem("refreshToken", res.data.refresh);
+      setAccessToken(res.data.access);
       localStorage.setItem("username", username);
 
       try {
@@ -465,8 +464,7 @@ function Login({ onLogin }) {
               try {
                 await api.post("register/", { username: signUsername, email: signEmail, password: signPassword });
                 const tokenRes = await api.post("token/", { username: signUsername, password: signPassword });
-                localStorage.setItem("accessToken", tokenRes.data.access);
-                localStorage.setItem("refreshToken", tokenRes.data.refresh);
+                setAccessToken(tokenRes.data.access);
                 localStorage.setItem("username", signUsername);
                 try {
                   const me = await api.get("me/");

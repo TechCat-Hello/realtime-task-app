@@ -199,3 +199,52 @@ def test_rate_limit_is_keyed_on_the_real_client_behind_proxies(api_client):
         HTTP_X_FORWARDED_FOR=bystander,
     )
     assert unaffected.status_code == 200
+
+
+def _login(api_client, create_user, **extra):
+    create_user(username="cookie", email="cookie@example.com", password=STRONG_PASSWORD)
+    return api_client.post(
+        reverse("token_obtain"), data={"username": "cookie", "password": STRONG_PASSWORD}, **extra
+    )
+
+
+@pytest.mark.django_db
+def test_login_hands_the_refresh_token_over_only_as_a_protected_cookie(api_client, create_user):
+    res = _login(api_client, create_user)
+
+    assert "refresh" not in res.data
+    cookie = res.cookies["refresh_token"]
+    assert cookie["httponly"]
+    assert cookie["samesite"] == "Strict"
+    assert cookie["path"] == "/api/token/"
+
+
+@pytest.mark.django_db
+def test_refresh_uses_the_cookie_until_logout(api_client, create_user):
+    _login(api_client, create_user)
+
+    res = api_client.post(reverse("token_refresh"))
+    assert res.status_code == 200
+    me = api_client.get("/api/me/", HTTP_AUTHORIZATION=f"Bearer {res.data['access']}")
+    assert me.data["username"] == "cookie"
+
+    assert api_client.post(reverse("token_logout")).status_code == 204
+    assert api_client.post(reverse("token_refresh")).status_code == 401
+
+
+@pytest.mark.django_db
+def test_cookie_endpoints_reject_other_sites(api_client, create_user):
+    evil = {"HTTP_ORIGIN": "https://evil.example"}
+
+    res = _login(api_client, create_user, **evil)
+    assert res.status_code == 403
+    assert "refresh_token" not in res.cookies
+    assert api_client.post(reverse("token_refresh"), **evil).status_code == 403
+    assert api_client.post(reverse("token_logout"), **evil).status_code == 403
+
+    same_site = api_client.post(
+        reverse("token_obtain"),
+        data={"username": "cookie", "password": STRONG_PASSWORD},
+        HTTP_ORIGIN="https://testserver",
+    )
+    assert same_site.status_code == 200

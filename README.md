@@ -77,7 +77,7 @@ CloudFrontを単一のエントリーポイントとして、静的配信(S3)と
 
 ### 1. 認証・認可
 - JWTトークンによるセキュアな認証
-- アクセストークンの自動更新（リフレッシュトークン）
+- アクセストークンの自動更新（リフレッシュトークンは HttpOnly Cookie で保管）
 - **管理者/一般ユーザーの権限管理**
 - **パスワードリセット機能**（登録済みメールアドレスに再設定用リンクを送信し、リンク経由で新しいパスワードを設定。リンクには有効期限があり、1度使用すると失効）
 
@@ -409,7 +409,8 @@ aws cloudfront create-invalidation --distribution-id <distribution-id> --paths "
 
 ### 認証
 - `POST /api/token/` - ログイン（トークン取得）
-- `POST /api/token/refresh/` - トークン更新
+- `POST /api/token/refresh/` - トークン更新（Cookie のリフレッシュトークンを使用）
+- `POST /api/token/logout/` - ログアウト（Cookie を削除）
 - `POST /api/register/` - 新規登録（本番環境では無効化中）
 - `GET /api/me/` - ログイン中ユーザー情報の取得
 - `POST /api/forgot-password/` - パスワードリセット申請（登録済みメールアドレスに再設定用リンクを送信）
@@ -433,7 +434,8 @@ aws cloudfront create-invalidation --distribution-id <distribution-id> --paths "
 
 ### 1. トークン自動更新
 アクセストークンの有効期限切れを検知し、リフレッシュトークンで自動的に更新。  
-ユーザー体験を損なわない設計。
+ユーザー体験を損なわない設計。  
+リフレッシュトークンは JavaScript から読めない HttpOnly Cookie に、アクセストークンはメモリ上だけに保持し、XSS によるトークンの持ち出しのリスクを抑えています。
 
 ### 2. 楽観的UI更新
 サーバーレスポンスを待たずに即座にUI更新し、エラー時のみロールバック。  
@@ -479,7 +481,7 @@ Django Channelsを使用し、効率的な双方向通信を実装。
 | ビルドツール | Create React App（公式サポート終了済み） | Vite への移行を検討。依存パッケージの警告は開発時のみ使用されるもので、ビルド成果物に含まれないことを確認済み |
 | インフラ管理 | AWS 上に手動で構築 | Terraform でコード化する |
 | WebSocket のスケール | `InMemoryChannelLayer` を使用（単一インスタンス前提） | 複数台構成にする場合は ElastiCache (Redis) が必要。コストに見合わないため現構成では見送り |
-| トークンの保管 | localStorage | 実運用であれば HttpOnly Cookie + CSRF 対策を採用する。デモアカウントを公開している本アプリでは実益が小さいと判断 |
+| トークンの失効 | ログアウト時に Cookie を削除するが、発行済みのトークンは有効期限まで有効 | サーバー側で失効させる場合は、Simple JWT のブラックリスト機能を導入する |
 
 ## 📝 License
 

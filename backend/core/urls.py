@@ -1,25 +1,17 @@
 # core/urls.py
 from django.contrib import admin
 from django.urls import path, include
-from rest_framework.permissions import AllowAny
-from rest_framework_simplejwt.views import (
-    TokenObtainPairView,
-    TokenRefreshView,
-)
 from . import views
-from .views import CustomTokenObtainPairView
+from .views import CookieTokenRefreshView, CustomTokenObtainPairView
 
 
 urlpatterns = [
     path("admin/", admin.site.urls),
 
     # JWT
-    path(
-        "api/token/",
-        CustomTokenObtainPairView.as_view(permission_classes=[AllowAny]),
-        name="token_obtain"
-    ),
-    path("api/token/refresh/", TokenRefreshView.as_view(), name="token_refresh"),
+    path("api/token/", CustomTokenObtainPairView.as_view(), name="token_obtain"),
+    path("api/token/refresh/", CookieTokenRefreshView.as_view(), name="token_refresh"),
+    path("api/token/logout/", views.logout, name="token_logout"),
 
     # API
     path("api/", include("tasks.urls")),
