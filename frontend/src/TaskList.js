@@ -59,7 +59,6 @@ function TaskList({ onLogout }) {
     const ws = new WebSocket(wsUrl);
 
     ws.onopen = () => {
-      console.log("WebSocket connected - sending authentication");
       // 🔐 接続後に認証トークンを送信（URLにトークンを含めない）
       const token = localStorage.getItem("accessToken");
       ws.send(JSON.stringify({ 
@@ -72,16 +71,11 @@ function TaskList({ onLogout }) {
       console.error("WebSocket error:", error);
     };
 
-    ws.onclose = () => {
-      console.log("WebSocket disconnected");
-    };
-
     ws.onmessage = (e) => {
       const data = JSON.parse(e.data);
 
-      // ✅ 認証成功メッセージ
+      // ✅ 認証成功メッセージ（タスク一覧の更新ではないので、ここで処理を終える）
       if (data.type === "authenticated") {
-        console.log("WebSocket authenticated:", data.message);
         return;
       }
 
