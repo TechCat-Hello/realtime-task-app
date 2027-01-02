@@ -186,6 +186,7 @@ To Do、In Progress、Doneの3つのステータスでタスクを管理でき�
 │   │   ├── Login.js       # Authentication forms
 │   │   ├── ResetPassword.js # Password reset form
 │   │   ├── TaskList.js    # Task board component
+│   │   ├── Footer.js      # Copyright and GitHub link
 │   │   ├── api.js         # Axios instance with JWT interceptors
 │   │   ├── api.test.js    # Token refresh tests
 │   │   └── index.js       # Entry point

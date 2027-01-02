@@ -1,5 +1,6 @@
 import { useState } from "react";
 import api, { setAccessToken } from "./api";
+import Footer from "./Footer";
 
 import Avatar from "@mui/material/Avatar";
 import Button from "@mui/material/Button";
@@ -393,6 +394,8 @@ function Login({ onLogin }) {
           </Box>
         </Box>
       </Box>
+
+      <Footer />
 
       {/* Sign Up Dialog - 新規登録機能を有効化する場合は、以下のコメントアウトを解除してください
       <Dialog open={openSignUp} onClose={() => setOpenSignUp(false)} fullScreen={fullScreenDialog} maxWidth="xs">

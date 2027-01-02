@@ -1,5 +1,6 @@
 import { useEffect, useState } from "react";
 import api, { getAccessToken } from "./api";
+import Footer from "./Footer";
 
 import {
   TextField,
@@ -431,6 +432,8 @@ function TaskList({ onLogout }) {
           </Paper>
         </Stack>
       </DragDropContext>
+
+      <Footer />
     </div>
   );
 }
